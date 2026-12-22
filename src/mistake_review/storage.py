@@ -7,7 +7,7 @@ from contextlib import closing, contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
-from .models import Content, Mistake
+from .models import Content, MasteryLevel, Mistake
 
 DEFAULT_DB = Path("data/mistakes.sqlite3")
 
@@ -103,3 +103,70 @@ def update(db: sqlite3.Connection, mistake_id: int, content: Content) -> Mistake
 def delete(db: sqlite3.Connection, mistake_id: int) -> bool:
     """Return whether a record was removed."""
     return db.execute("DELETE FROM mistakes WHERE id = ?", (mistake_id,)).rowcount == 1
+
+
+def subjects(db: sqlite3.Connection) -> list[str]:
+    """Read distinct subject names."""
+    return [
+        row[0]
+        for row in db.execute("SELECT DISTINCT subject FROM mistakes ORDER BY subject")
+    ]
+
+
+def tags(db: sqlite3.Connection) -> list[str]:
+    """Expand JSON arrays before deduplication."""
+    rows = db.execute(
+        "SELECT DISTINCT value FROM mistakes, json_each(tags) ORDER BY value"
+    )
+    return [row[0] for row in rows]
+
+
+def search(
+    db: sqlite3.Connection, subject: str | None, tag: str | None, keyword: str
+) -> list[Mistake]:
+    """Match literal substrings, folding English case without wildcard expansion."""
+    rows = db.execute(
+        """
+        SELECT * FROM mistakes
+        WHERE (:subject IS NULL OR subject = :subject)
+          AND (:tag IS NULL OR EXISTS (
+              SELECT 1 FROM json_each(mistakes.tags) WHERE value = :tag
+          ))
+          AND (:word = '' OR instr(lower(question), lower(:word))
+               OR instr(lower(wrong_answer), lower(:word))
+               OR instr(lower(correct_answer), lower(:word))
+               OR instr(lower(explanation), lower(:word)))
+        ORDER BY id
+    """,
+        {"subject": subject, "tag": tag, "word": keyword},
+    )
+    return [_decode(row) for row in rows]
+
+
+def fetch_due(db: sqlite3.Connection, on: date) -> list[Mistake]:
+    """Include overdue records, oldest first."""
+    rows = db.execute(
+        "SELECT * FROM mistakes WHERE next_review_date <= ? ORDER BY next_review_date, id",
+        (on.isoformat(),),
+    )
+    return [_decode(row) for row in rows]
+
+
+def record_review(
+    db: sqlite3.Connection, mistake_id: int, level: MasteryLevel, due: date
+) -> Mistake | None:
+    """Apply one validated rating and increment the stored count atomically."""
+    row = db.execute(
+        """
+        UPDATE mistakes SET mastery_level = ?, review_count = review_count + 1,
+            next_review_date = ?, updated_at = ?
+        WHERE id = ? RETURNING *
+    """,
+        (
+            level.value,
+            due.isoformat(),
+            datetime.now().astimezone().isoformat(),
+            mistake_id,
+        ),
+    ).fetchone()
+    return _decode(row) if row else None

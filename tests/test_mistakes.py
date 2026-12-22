@@ -59,7 +59,7 @@ def test_edit_preserves_progress(manager: MistakeManager) -> None:
         db.execute(
             """UPDATE mistakes SET mastery_level = ?, review_count = ?,
                next_review_date = ? WHERE id = ?""",
-            ("熟悉", 4, "2030-06-01", item.id),
+            ("掌握", 4, "2030-06-01", item.id),
         )
     before = manager.get(item.id)
     edited = Content(
@@ -112,3 +112,39 @@ def test_missing(manager: MistakeManager) -> None:
     with pytest.raises(LookupError):
         manager.delete(99)
     assert manager.list_all() == []
+
+
+def test_filters(manager: MistakeManager) -> None:
+    assert manager.list_tags() == manager.list_subjects() == []
+    a = manager.add(replace(ITEM, tags=("函数", "代数", "函数")))
+    b = manager.add(replace(ITEM, tags=("反函数",)))
+    c = manager.add(replace(ITEM, subject="物理", tags=("函数",)))
+    d = manager.add(replace(ITEM, question="求导", tags=("函数",)))
+    assert manager.list_subjects() == ["数学", "物理"]
+    assert manager.list_tags() == ["代数", "函数", "反函数"]
+    assert manager.search() == manager.search(keyword=" \t ") == [a, b, c, d]
+    assert manager.search(subject="数学") == [a, b, d]
+    assert manager.search(tag="函数") == [a, c, d]
+    assert manager.search(keyword="求导") == [d]
+    assert manager.search(subject="数学", tag="函数", keyword=" 1+1 ") == [a]
+    assert manager.search(subject="物理", tag="反函数") == []
+
+
+@pytest.mark.parametrize(
+    "keyword", ["SQL", "o'reilly", "参数", "wHeRe", "%", "_", "🌟"]
+)
+def test_literal_search(manager: MistakeManager, keyword: str) -> None:
+    manager.add(ITEM)
+    item = manager.add(
+        Content(
+            subject="数据库",
+            question="Sql %_",
+            wrong_answer="O'Reilly",
+            correct_answer="参数",
+            explanation="WHERE 🌟",
+            tags=('a,"b',),
+        )
+    )
+    assert manager.search(keyword=keyword) == [item]
+    assert manager.search(tag='a,"b') == [item]
+    assert manager.search(keyword="' OR 1=1 --") == []

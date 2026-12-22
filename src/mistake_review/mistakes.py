@@ -55,6 +55,27 @@ class MistakeManager:
         with storage.connect(self.path) as db:
             return storage.fetch_all(db)
 
+    def list_subjects(self) -> list[str]:
+        """Return unique subjects in Unicode order."""
+        with storage.connect(self.path) as db:
+            return storage.subjects(db)
+
+    def list_tags(self) -> list[str]:
+        """Return unique complete tags in Unicode order."""
+        with storage.connect(self.path) as db:
+            return storage.tags(db)
+
+    def search(
+        self,
+        *,
+        subject: str | None = None,
+        tag: str | None = None,
+        keyword: str | None = None,
+    ) -> list[Mistake]:
+        """Combine exact subject and tag with literal text search. Ignore blank keywords."""
+        with storage.connect(self.path) as db:
+            return storage.search(db, subject, tag, (keyword or "").strip())
+
     def update(self, mistake_id: int, content: Content) -> Mistake:
         """Replace all content fields without changing review progress."""
         with storage.connect(self.path) as db:

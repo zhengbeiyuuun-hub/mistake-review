@@ -1,5 +1,15 @@
 from dataclasses import dataclass
 from datetime import date, datetime
+from enum import StrEnum
+
+
+class MasteryLevel(StrEnum):
+    """Initial state and the three accepted review ratings."""
+
+    UNREVIEWED = "未复习"
+    UNKNOWN = "不会"
+    UNCERTAIN = "模糊"
+    MASTERED = "掌握"
 
 
 @dataclass(frozen=True, kw_only=True)
