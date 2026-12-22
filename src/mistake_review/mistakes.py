@@ -7,7 +7,8 @@ from . import storage
 from .models import Content, Mistake
 
 
-def _validate(content: Content) -> Content:
+def validate_content(content: Content) -> Content:
+    """Validate and normalize editable fields for both manual and CSV entry."""
     for name in ("subject", "question", "correct_answer"):
         value = getattr(content, name)
         if not isinstance(value, str) or not value.strip():
@@ -40,7 +41,7 @@ class MistakeManager:
     def add(self, content: Content) -> Mistake:
         """Validate and save a new mistake due today."""
         with storage.connect(self.path) as db:
-            return storage.insert(db, _validate(content))
+            return storage.insert(db, validate_content(content))
 
     def get(self, mistake_id: int) -> Mistake:
         """Look up one mistake by ID."""
@@ -79,7 +80,7 @@ class MistakeManager:
     def update(self, mistake_id: int, content: Content) -> Mistake:
         """Replace all content fields without changing review progress."""
         with storage.connect(self.path) as db:
-            result = storage.update(db, mistake_id, _validate(content))
+            result = storage.update(db, mistake_id, validate_content(content))
             if result is None:
                 raise LookupError(mistake_id)
             return result
