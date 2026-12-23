@@ -36,3 +36,10 @@ def test_statistics(tmp_path: Path) -> None:
     assert total.mastery_rate == 25
     assert statistics(manager)[0].due == len(reviews.list_due())
     assert manager.list_all() == before
+    manager.delete(ids[3])
+    updated, groups = statistics(manager, day)
+    assert updated.total == 3 and updated.review_count == 2
+    assert groups["数学"] == Stats(2, 0, 1, 1, 0, 2, 2)
+    assert updated.mastery_rate == 0
+    manager.delete(ids[0])
+    assert list(statistics(manager, day)[1]) == ["数学"]
